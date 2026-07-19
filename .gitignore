@@ -1,0 +1,5 @@
+dr-test-timings.log
+.dr-test-marker
+.dr-test-backup-name
+*.tar.gz
+.DS_Store

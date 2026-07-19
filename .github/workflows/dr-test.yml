@@ -1,0 +1,62 @@
+name: Disaster Recovery Test
+
+# GitHub-hosted ubuntu runners have Docker pre-installed, so kind
+# (Kubernetes-in-Docker) works here for real — this isn't a simulation
+# of the test, it's the actual test: real cluster, real Postgres pod,
+# real Velero backup, real cluster deletion, real restore into a new
+# cluster, real query against the restored database.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "manifests/**"
+      - "scripts/**"
+      - "kind/**"
+      - ".github/workflows/dr-test.yml"
+  pull_request:
+    paths:
+      - "manifests/**"
+      - "scripts/**"
+      - "kind/**"
+  workflow_dispatch: {}
+  schedule:
+    # Weekly, so a regression in the restore path gets caught even if
+    # nobody touches this repo for a while — the whole point of DR
+    # testing is that it stays working, not just that it worked once.
+    - cron: "0 6 * * 1"
+
+jobs:
+  dr-test:
+    name: Full backup + restore cycle
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: "v1.30.0"
+
+      - name: Run full DR test
+        working-directory: scripts
+        run: ./run-full-dr-test.sh
+
+      - name: Upload timing log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dr-test-timings
+          path: scripts/dr-test-timings.log
+          if-no-files-found: ignore
+
+      - name: Dump Velero logs on failure
+        if: failure()
+        run: |
+          kubectl logs -n velero deployment/velero --tail=200 || true
+          kubectl logs -n velero daemonset/node-agent --tail=200 || true
+          kubectl get pods -A || true
+
+      - name: Clean up clusters
+        if: always()
+        run: scripts/cleanup.sh || true

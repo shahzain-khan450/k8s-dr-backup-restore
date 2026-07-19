@@ -1,0 +1,15 @@
+# Mounts a directory from the actual host machine into the kind node.
+#
+# This is the whole trick that makes this a *real* DR test rather than
+# a no-op: MinIO's data directory lives on the host, not inside the
+# kind node container. When we `kind delete cluster` to simulate a
+# disaster and create a brand new cluster, this host directory is
+# untouched — exactly like how S3 in a real DR scenario lives outside
+# any single cluster's blast radius.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+    extraMounts:
+      - hostPath: /tmp/dr-demo-minio-data
+        containerPath: /minio-data
